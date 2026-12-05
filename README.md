@@ -13,6 +13,11 @@ Open `index.html` in a browser. Nothing needs to be installed.
 - Juz start (heavier, larger first line) and the quarter, half and three-quarter marks of each juz in the margin.
 - Mutashabihat (repeated phrases) in colour, with cross-references in the margin.
 - Tap a word for its meaning, or an ayah circle for the translation of the ayah (English: Saheeh International; Bangla: Muhiuddin Khan).
+- Word tahqiq (শব্দ বিশ্লেষণ), shown when a word is tapped, with Arabic and Bangla grammar terms:
+  - the parts of the word (prefixes, stem, suffixes), its root, lemma, kind, sigha, bab, i'rab and definiteness;
+  - every place the same root is used in the Quran, grouped by form, with surah:ayah and the page and line of this print.
+    Tapping a place opens that page and shows that word, and the back button returns.
+  It can be switched off in Settings.
 - Font: Al Qalam Quran Majeed 4. Another font can be chosen or uploaded from the toolbar.
 
 Page numbers: the box in the toolbar counts from 1; the number printed in the page header is one higher, as in the print.
@@ -29,6 +34,7 @@ Page numbers: the box in the toolbar counts from 1; the number printed in the pa
 | `data/hafizi_imdadia_structure_final.csv` | the final structure: one row per printed line with its first word, last word and all words |
 | `data/hafizi_imdadia_structure_final.js` | the same final structure for programs |
 | `data/tr_*.js`, `data/wbw_*.js`, `data/fn_*.js` | translations, word meanings, footnotes |
+| `data/morph.js` | word tahqiq: parts, root, lemma and grammar of every word (loaded the first time a word is tapped) |
 | `fonts/` | fonts used by the app |
 | `tools/` | the scripts that read the line structure from the scan and build the app (kept for reference; they expect the original working folder) |
 
@@ -47,4 +53,7 @@ found in the scan; where the print leaves a lone "و" at the end of a line, the 
 - Text and waqf signs: Quranic Universal Library (QUL), Indo-Pak script.
 - Translations: English – Saheeh International (QuranEnc.com); Bangla – Maulana Muhiuddin Khan, from Tanzil.net (tanzil.net/trans, text unchanged).
 - Word meanings: English – Quran.com; Bangla – Greentech Apps Foundation / QuranWBW.
+- Word tahqiq: Quranic Arabic Corpus Morphology v0.4 (corpus.quran.com, University of Leeds, GNU GPL), in the corrected
+  version of github.com/mustafa0x/quran-morphology. `tools/make_morph.py` builds `data/morph.js` from its
+  `quran-morphology.txt`; where the corpus writes بَعْدَمَا as one word (2:181, 8:6, 13:37) it is split as in this text.
 - Line structure: Hafezi Quran, Emdadia Library (15 lines).

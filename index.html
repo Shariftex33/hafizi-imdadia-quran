@@ -900,10 +900,10 @@ function computeLayout(){
   PG = pages; SURPG = {}; JUZPG = {};
   pages.forEach(function(pg, pi){
     var meta = null;
-    pg.forEach(function(l){
+    pg.forEach(function(l, li){
       if (l.t === "s") { if (SURPG[l.n] === undefined) SURPG[l.n] = pi + 1; }
       if ((l.t === "l" || l.t === "s" || l.t === "b") && !meta) meta = { j:l.j, m:l.m, s:l.t === "s" ? l.n : l.u[0].it[0].s };
-      if (l.t === "l") l.u.forEach(function(u){ u.it.forEach(function(it){ it.pg = pi + 1; }); });
+      if (l.t === "l") l.u.forEach(function(u){ u.it.forEach(function(it){ it.pg = pi + 1; it.ln = li + 1; }); });
       if ((l.t === "l" || l.t === "s") && JUZPG[l.j] === undefined) JUZPG[l.j] = pi + 1;
     });
     pg.meta = meta || { j:1, m:1, s:1 };
@@ -1203,8 +1203,10 @@ function render(){
     h += "<div style='margin-top:6px'><b>Word " + lastP + "</b> (" + wk + ")" + (m && m[1] ? " · <i>" + esc(m[1]) + "</i>" : "") + "</div>";
     if (en) h += line("Meaning – English", "", m && m[0]);
     if (bn2) h += line("অর্থ – বাংলা", "bn", WTR.bn[wk] && WTR.bn[wk][0]);
+    if (typeof tqCard === "function") h += tqCard(wk);                // word tahqiq (grammar), see the Tahqiq script
   }
   if (en) { h += line("Ayah – English", "", TR.en[key]) + fnBlock("en", key); ensureFN("en"); } if (bn2) h += line("আয়াত – বাংলা", "bn", TR.bn[key]);
+  if (lastP && typeof tqOcc === "function") h += tqOcc(key + ":" + lastP);   // the same root elsewhere in the Quran
   pop.innerHTML = "<button class='x' id='px' aria-label='Close'>×</button>" + h;
   pop.hidden = false; place();
 }
@@ -1704,6 +1706,253 @@ body.imdchk{padding-left:calc(44vw + 8px)}
     L.className = R.className = "imdnav";
     L.onclick = nextPage; R.onclick = prevPage;
   })();
+})();
+</script>
+<script>
+/* ===== Word tahqiq (তাহকীক): the parts of a word, its root, lemma and grammar (Arabic + Bangla terms),
+   and every place the same root is used in the Quran, grouped by form, with page and line of this print.
+   Data: data/morph.js (Quranic Arabic Corpus, built by tools/make_morph.py), loaded the first time a word is tapped. ===== */
+var tqOn = load("imdTq") !== "0", tqState = 0, TQ = null;          // tqState: 0 not loaded, 1 loading, 2 ready, 3 failed
+var TQ_POS = { N:["اسم", "ইসম (বিশেষ্য)"], V:["فعل", "ফে'ল (ক্রিয়া)"], P:["حرف", "হরফ (অব্যয়)"] };
+var TQT = {
+  PN:["اسم علم", "ইসমে আলাম (নামবাচক)"], ADJ:["صفة", "সিফাত (বিশেষণ)"], PRON:["ضمير", "যমীর (সর্বনাম)"],
+  DEM:["اسم إشارة", "ইসমে ইশারা (নির্দেশক)"], REL:["اسم موصول", "ইসমে মাওসূল (সম্বন্ধবাচক)"],
+  T:["ظرف زمان", "যরফে যামান (কালবাচক)"], LOC:["ظرف مكان", "যরফে মাকান (স্থানবাচক)"],
+  ACT_PCPL:["اسم فاعل", "ইসমে ফায়েল (কর্তাবাচক)"], PASS_PCPL:["اسم مفعول", "ইসমে মাফঊল (কর্মবাচক)"],
+  VN:["مصدر", "মাসদার (ক্রিয়ামূল)"], NV:["اسم فعل", "ইসমে ফে'ল"], INL:["حروف مقطعة", "হুরূফে মুকাত্তাআত"],
+  DET:["ال التعريف", "আলিফ-লাম (নির্দিষ্টবাচক)"], P:["حرف جر", "হরফে জার"], CONJ:["حرف عطف", "হরফে আতফ (সংযোজক)"],
+  REM:["حرف استئناف", "হরফে ইস্তিনাফ (নতুন বাক্যের সূচনা)"], NEG:["حرف نفي", "হরফে নাফী (না-বাচক)"],
+  EMPH:["حرف توكيد", "তাকীদ (জোর প্রদান)"], COND:["حرف شرط", "হরফে শর্ত"], INTG:["حرف استفهام", "হরফে ইস্তিফহাম (প্রশ্নবোধক)"],
+  SUB:["حرف مصدري", "হরফে মাসদারী"], RES:["أداة حصر", "হাসর (সীমাবদ্ধকারী)"], CERT:["حرف تحقيق", "হরফে তাহকীক (নিশ্চয়তা)"],
+  VOC:["حرف نداء", "হরফে নিদা (সম্বোধন)"], RSLT:["واقع في جواب الشرط", "শর্তের জবাবসূচক"], PRO:["حرف نهي", "হরফে নাহী (নিষেধ)"],
+  PRP:["لام التعليل", "কারণবাচক লাম"], CIRC:["واو الحال", "হালের ওয়াও (অবস্থাবাচক)"], SUP:["حرف زائد", "অতিরিক্ত হরফ"],
+  PREV:["ما الكافة", "মা কাফফা (নিবৃত্তকারী)"], FUT:["حرف استقبال", "ভবিষ্যৎবাচক"], RET:["حرف إضراب", "হরফে ইদরাব (পূর্বকথা প্রত্যাহার)"],
+  EXP:["أداة استثناء", "ইস্তিসনা (ব্যতিক্রম)"], CAUS:["حرف سببية", "কারণসূচক"], EXL:["حرف تفصيل", "তাফসীল (বিস্তারিত)"],
+  AMD:["حرف استدراك", "ইস্তিদরাক (সংশোধন)"], ANS:["حرف جواب", "হরফে জওয়াব"], INC:["حرف ابتداء", "সূচনাবাচক"],
+  INT:["حرف تفسير", "তাফসীরী (ব্যাখ্যামূলক)"], EXH:["حرف تحضيض", "উৎসাহব্যঞ্জক"], SUR:["حرف فجاءة", "আকস্মিকতাবোধক"],
+  AVR:["حرف ردع", "সতর্ক ও প্রতিবাদসূচক"], EQ:["همزة التسوية", "তাসবিয়া (সমতা)"], COM:["واو المعية", "সাহচর্যের ওয়াও"],
+  ATT:["ها التنبيه", "তানবীহ (সতর্কীকরণ)"], DIST:["لام البعد", "দূরত্ববাচক লাম"], ADDR:["حرف خطاب", "খিতাবের হরফ"]
+};
+var TQ_FAM = { "إِنّ":["من أخوات إنّ", "ইন্না ও তার সমগোত্রীয়"], "كَان":["من أخوات كان", "কানা ও তার সমগোত্রীয়"], "كَاد":["من أفعال المقاربة", "আফআলে মুকারাবা"] };
+var TQ_TENSE = { PERF:["ماضٍ", "মাযী (অতীত কাল)"], IMPF:["مضارع", "মুযারে (বর্তমান/ভবিষ্যৎ কাল)"], IMPV:["أمر", "আমর (আদেশ)"] };
+var TQ_CASE = { NOM:["مرفوع", "মারফূ"], ACC:["منصوب", "মানসূব"], GEN:["مجرور", "মাজরূর"] };
+var TQ_MOOD = { IND:["مرفوع", "মারফূ"], SUBJ:["منصوب", "মানসূব"], JUS:["مجزوم", "মাজযূম"] };
+var TQ_VF = [null, ["ثلاثي مجرد", "সুলাসী মুজাররাদ"], ["باب تفعيل", "বাবে তাফয়ীল"], ["باب مفاعلة", "বাবে মুফাআলা"], ["باب إفعال", "বাবে ইফআল"],
+  ["باب تفعّل", "বাবে তাফাউল (تفعّل)"], ["باب تفاعل", "বাবে তাফাউল (تفاعل)"], ["باب انفعال", "বাবে ইনফিআল"], ["باب افتعال", "বাবে ইফতিআল"],
+  ["باب افعلال", "বাবে ইফইলাল"], ["باب استفعال", "বাবে ইস্তিফআল"], ["باب افعيلال", "বাবে ইফয়ীলাল"]];
+var TQ_PER = { 1:["متكلم", "মুতাকাল্লিম"], 2:["حاضر", "হাযির"], 3:["غائب", "গায়েব"] };
+var TQ_GEN = { M:["مذكر", "মুযাক্কার", "পুংলিঙ্গ"], F:["مؤنث", "মুআন্নাস", "স্ত্রীলিঙ্গ"] };
+var TQ_NUM = { S:["واحد", "ওয়াহিদ", "একবচন"], D:["تثنية", "তাসনিয়া", "দ্বিবচন"], P:["جمع", "জমা", "বহুবচন"] };
+var TQ_WHO = { "1S":"আমি", "1P":"আমরা", "2MS":"তুমি (পুরুষ)", "2FS":"তুমি (নারী)", "2D":"তোমরা দুজন", "2MD":"তোমরা দুজন", "2FD":"তোমরা দুজন (নারী)",
+  "2MP":"তোমরা (পুরুষ)", "2FP":"তোমরা (নারী)", "3MS":"সে (পুরুষ)", "3FS":"সে (নারী)", "3D":"তারা দুজন", "3MD":"তারা দুজন (পুরুষ)",
+  "3FD":"তারা দুজন (নারী)", "3MP":"তারা (পুরুষ)", "3FP":"তারা (নারী)" };
+var TQ_KIND = ["PN", "PRON", "DEM", "REL", "ACT_PCPL", "PASS_PCPL", "VN", "ADJ", "T", "LOC", "NV", "INL"];
+
+/* one feature string of the corpus → { pos, tags, pgn, vf, mood, kase, fam, pref, suff } (cached) */
+var tqFC = [];
+function tqF(i){
+  if (tqFC[i]) return tqFC[i];
+  var parts = MORPH.F[i].split("|"), f = { pos:parts[0], tags:[], pgn:null, vf:0, mood:"", kase:"", fam:"", pref:false, suff:false };
+  parts.slice(1).forEach(function(t){
+    var m;
+    if (t === "PREF") f.pref = true;
+    else if (t === "SUFF") f.suff = true;
+    else if (t.indexOf("VF:") === 0) f.vf = +t.slice(3);
+    else if (t.indexOf("MOOD:") === 0) f.mood = t.slice(5);
+    else if (t.indexOf("FAM:") === 0) f.fam = t.slice(4);
+    else if (TQ_CASE[t]) f.kase = t;
+    else if (t !== "P" && (m = /^([123]?)([MF]?)([SDP]?)$/.exec(t)) && t) f.pgn = { code:t, p:m[1], g:m[2], n:m[3] };
+    else f.tags.push(t);
+  });
+  return tqFC[i] = f;
+}
+function tqSigha(g){                                // صيغة, as taught in the madrasa: واحد مذكر غائب
+  var a = [], b = [], plain = [];
+  if (g.n) { a.push(TQ_NUM[g.n][0]); b.push(TQ_NUM[g.n][1]); plain.push(TQ_NUM[g.n][2]); }
+  if (g.g && g.p !== "1") { a.push(TQ_GEN[g.g][0]); b.push(TQ_GEN[g.g][1]); plain.push(TQ_GEN[g.g][2]); }
+  if (g.p) { a.push(TQ_PER[g.p][0]); b.push(TQ_PER[g.p][1]); }
+  var who = TQ_WHO[g.code] || plain.join(", ");
+  return [a.join(" "), b.join(" ") + (who ? " — " + who : "")];
+}
+function tqKind(f){                                 // [arabic, bangla] for what the segment is
+  if (f.pos === "V") { var tn = TQ_TENSE[f.tags.filter(function(t){ return TQ_TENSE[t]; })[0]] || ["", ""]; return ["فعل " + tn[0], "ফে'ল " + tn[1]]; }
+  var k = f.tags.filter(function(t){ return TQT[t] && (f.pos !== "N" || TQ_KIND.indexOf(t) >= 0); });
+  if (f.fam && TQ_FAM[f.fam]) return [TQ_FAM[f.fam][0], TQ_FAM[f.fam][1]];
+  if (!k.length) return TQ_POS[f.pos] || ["", ""];
+  return [k.map(function(t){ return TQT[t][0]; }).join("، "), k.map(function(t){ return TQT[t][1]; }).join(", ")];
+}
+function tqSegLabel(f){
+  if (f.suff && f.tags.indexOf("PRON") >= 0 && f.pgn) { var s = tqSigha(f.pgn); return ["ضمير " + s[0], "যমীর: " + (TQ_WHO[f.pgn.code] || s[1])]; }
+  return tqKind(f);
+}
+
+/* ---- loading and indexing ---- */
+function tqLoad(){
+  if (tqState) return;
+  tqState = 1;
+  var sc = document.createElement("script"); sc.src = "data/morph.js";
+  sc.onload = function(){ try { tqIndex(); tqState = 2; } catch(e){ tqState = 3; } render(); };
+  sc.onerror = function(){ tqState = 3; render(); };
+  document.head.appendChild(sc);
+}
+function tqIndex(){
+  TQ = { byKey:{}, byLem:[], rootLems:[] };
+  MORPH.A.forEach(function(ays, si){
+    ays.forEach(function(str, ai){
+      str.split(" ").forEach(function(ws, wi){
+        var g = ws.split("+").map(function(x){ var q = x.split(","); return [q[0], parseInt(q[1], 36), q[2] ? parseInt(q[2], 36) : -1]; });
+        var m = -1, i;
+        for (i = 0; i < g.length && m < 0; i++) if (g[i][2] >= 0 && MORPH.LR[g[i][2]] >= 0) m = i;            // the part that has a root
+        for (i = 0; i < g.length && m < 0; i++) { var f = tqF(g[i][1]); if (!f.pref && !f.suff) m = i; }   // else the stem
+        if (m < 0) m = 0;
+        var l = g[m][2], r = l >= 0 ? MORPH.LR[l] : -1;
+        var w = { s:si + 1, a:ai + 1, p:wi + 1, g:g, m:m, l:l, r:r };
+        TQ.byKey[w.s + ":" + w.a + ":" + w.p] = w;
+        if (l < 0) return;
+        if (!TQ.byLem[l]) { TQ.byLem[l] = []; if (r >= 0) (TQ.rootLems[r] = TQ.rootLems[r] || []).push(l); }
+        TQ.byLem[l].push(w);
+      });
+    });
+  });
+}
+
+/* ---- the tahqiq card (under the word meaning) ---- */
+function tqRow(arL, bnL, arV, bnV){
+  return "<div class='tqr'><span class='tqk'><span class='tqka'>" + arL + "</span> · <span class='bn'>" + bnL + "</span></span>" +
+         "<span class='tqv'>" + (arV ? "<span class='tqa'>" + arV + "</span> " : "") + (bnV ? "<span class='bn'>" + bnV + "</span>" : "") + "</span></div>";
+}
+function tqCard(wk){
+  if (!tqOn) return "";
+  if (tqState !== 2) {
+    tqLoad();
+    return "<div class='tq'><div class='tqh'><span class='tqka'>تحقيق الكلمة</span> · <span class='bn'>শব্দ বিশ্লেষণ</span></div><span class='none'>" +
+           (tqState === 3 ? "data/morph.js could not be loaded" : "লোড হচ্ছে…") + "</span></div>";
+  }
+  var w = TQ.byKey[wk]; if (!w) return "";
+  var h = "<div class='tq'><div class='tqh'><span class='tqka'>تحقيق الكلمة</span> · <span class='bn'>শব্দ বিশ্লেষণ</span></div><div class='tqsegs'>";
+  w.g.forEach(function(seg){
+    var f = tqF(seg[1]), lab = tqSegLabel(f);
+    h += "<span class='tqs " + (f.pref ? "pre" : f.suff ? "suf" : "stem") + "'><span class='tqst'>" + esc(seg[0]) + "</span>" +
+         "<span class='tqsl'>" + lab[0] + "</span><span class='tqsl bn'>" + lab[1] + "</span></span>";
+  });
+  h += "</div>";
+  var main = w.g[w.m], f = tqF(main[1]), kind = tqKind(f), defi = null;
+  if (w.r >= 0) h += tqRow("الجذر", "মূল ধাতু", esc(MORPH.R[w.r].split("").join(" ")), "");
+  if (w.l >= 0) h += tqRow("الأصل المعجمي", "অভিধানের মূল রূপ", esc(MORPH.L[w.l]), "");
+  if (f.pos === "V") {
+    var pas = f.tags.indexOf("PASS") >= 0;
+    kind = [kind[0] + " " + (pas ? "مجهول" : "معروف"), kind[1] + ", " + (pas ? "মাজহূল (কর্মবাচ্য)" : "মা'রূফ (কর্তৃবাচ্য)")];
+  }
+  h += tqRow("النوع", "প্রকার", kind[0], kind[1]);
+  if (f.pgn) { var sg = tqSigha(f.pgn); h += tqRow("الصيغة", "সীগাহ", sg[0], sg[1]); }
+  if (f.vf && TQ_VF[f.vf]) h += tqRow("الباب", "বাব", TQ_VF[f.vf][0], TQ_VF[f.vf][1]);
+  var ir = f.pos === "V" ? TQ_MOOD[f.mood] : TQ_CASE[f.kase];
+  if (ir) h += tqRow("الإعراب", "ই'রাব", ir[0], ir[1]);
+  if (f.pos === "N") {
+    if (f.tags.indexOf("INDEF") >= 0) defi = ["نكرة", "নাকিরা (অনির্দিষ্ট)"];
+    else if (w.g.some(function(s){ return tqF(s[1]).tags.indexOf("DET") >= 0; })) defi = ["معرفة", "মা'রিফা (নির্দিষ্ট)"];
+    if (defi) h += tqRow("التعريف", "নির্দিষ্টতা", defi[0], defi[1]);
+  }
+  return h + "</div>";
+}
+
+/* ---- the same root (or, for words without a root, the same word) elsewhere in the Quran ---- */
+var TQ_CHUNK = 60;
+function tqPrinted(n){ return document.body.classList.contains("imdonly") ? n + 1 : n; }     // the print counts one page more
+function tqMeaning(l){
+  var best = null;
+  TQ.byLem[l].forEach(function(w){ if (!best || w.g.length < best.g.length) best = w; });   // the barest form: fewest prefixes / suffixes
+  var k = best.s + ":" + best.a + ":" + best.p, b = WTR.bn[k] && WTR.bn[k][0];
+  return b || "";
+}
+function tqItems(l, from, cur){
+  var list = TQ.byLem[l], h = "";
+  list.slice(from, from + TQ_CHUNK).forEach(function(w){
+    var key = w.s + ":" + w.a + ":" + w.p, ay = AYW[w.s + ":" + w.a], tok = ay && ay[w.p - 1], here = key === cur;
+    h += "<a class='tqi" + (here ? " cur" : "") + "' data-go='" + key + "'><span class='tqw'>" + esc(tok ? clean(tok.x) : w.g.map(function(s){ return s[0]; }).join("")) + "</span>" +
+         "<span class='tqref'>" + BN_SURAH[w.s - 1] + " " + bn(w.s + ":" + w.a) +
+         (tok && tok.pg ? " · পৃষ্ঠা " + bn(tqPrinted(tok.pg)) + ", লাইন " + bn(tok.ln) : "") + (here ? " · এখানে" : "") + "</span></a>";
+  });
+  var rest = list.length - from - TQ_CHUNK;
+  if (rest > 0) h += "<button class='tqmore' data-l='" + l + "' data-n='" + (from + TQ_CHUNK) + "' data-cur='" + cur + "'>আরো দেখুন (বাকি " + bn(rest) + ")</button>";
+  return h;
+}
+function tqTimes(n){ return n === 1 ? "مرة واحدة" : ar(n) + " " + (n >= 3 && n <= 10 ? "مرات" : "مرة"); }
+function tqOcc(wk){
+  if (!tqOn || tqState !== 2) return "";
+  var w = TQ.byKey[wk]; if (!w || w.l < 0) return "";
+  var lems = w.r >= 0 ? TQ.rootLems[w.r].slice() : [w.l], total = 0;
+  lems.forEach(function(l){ total += TQ.byLem[l].length; });
+  lems.sort(function(a, b){ return (b === w.l) - (a === w.l) || TQ.byLem[b].length - TQ.byLem[a].length; });
+  var name = w.r >= 0 ? MORPH.R[w.r].split("").join(" ") : MORPH.L[w.l], h = "<div class='tq tqocc'>";
+  if (w.r >= 0) h += "<div class='tqh'><span class='tqka'>وردت مادة «" + esc(name) + "» في القرآن " + tqTimes(total) +
+                     (lems.length > 1 ? " في " + ar(lems.length) + " " + (lems.length <= 10 ? "صيغ" : "صيغة") : "") + "</span></div>" +
+                     "<div class='bn'>এই মূল ধাতু কুরআনে " + bn(total) + " বার এসেছে" + (lems.length > 1 ? ", " + bn(lems.length) + "টি রূপে" : "") + "।</div>";
+  else h += "<div class='tqh'><span class='tqka'>ورد «" + esc(name) + "» في القرآن " + tqTimes(total) + "</span></div>" +
+            "<div class='bn'>এই শব্দ কুরআনে " + bn(total) + " বার এসেছে।</div>";
+  if (total === 1) h += "<div class='tqonly'><span class='tqka'>لم ترد في القرآن إلا هنا</span> · <span class='bn'>পুরো কুরআনে শুধু এখানেই</span></div>";
+  else lems.forEach(function(l){
+    var open = l === w.l, mean = tqMeaning(l);
+    h += "<details class='tqg' data-l='" + l + "' data-cur='" + wk + "'" + (open ? " open" : "") + "><summary><span class='tqa'>" + esc(MORPH.L[l]) + "</span> " +
+         "<span class='tqc'>" + bn(TQ.byLem[l].length) + " বার</span>" + (mean ? " <span class='bn tqm'>যেমন: " + esc(mean) + "</span>" : "") + "</summary>" +
+         "<div class='tql'>" + (open ? tqItems(l, 0, wk) : "") + "</div></details>";
+  });
+  return h + "</div>";
+}
+function tqGo(key){                                  // open the page of that word, flash it and show its tahqiq
+  var q = key.split(":"), ay = AYW[q[0] + ":" + q[1]], tok = ay && ay[q[2] - 1];
+  if (!tok || !tok.pg) return;
+  if (tok.pg !== curPage) { navStack.push(curPage); loadPage(tok.pg); updateBack(); }
+  var el = root.querySelector('.w[data-s="' + q[0] + '"][data-a="' + q[1] + '"][data-p="' + q[2] + '"]');
+  if (!el) return;
+  select(el);
+  el.classList.add("flash"); setTimeout(function(){ el.classList.remove("flash"); }, 3200);
+  if (el.scrollIntoView) el.scrollIntoView({ block:"center", behavior:"smooth" });
+}
+(function(){
+  pop.addEventListener("click", function(e){
+    var a = e.target.closest(".tqi");
+    if (a) { e.stopPropagation(); tqGo(a.dataset.go); return; }
+    var b = e.target.closest(".tqmore");
+    if (b) { e.stopPropagation(); b.hidden = true; b.insertAdjacentHTML("afterend", tqItems(+b.dataset.l, +b.dataset.n, b.dataset.cur)); }
+  });
+  pop.addEventListener("toggle", function(e){                     // a form's list is built when it is first opened
+    var d = e.target;
+    if (!d.classList || !d.classList.contains("tqg") || !d.open) return;
+    var box = d.querySelector(".tql");
+    if (!box.childNodes.length) box.innerHTML = tqItems(+d.dataset.l, 0, d.dataset.cur);
+  }, true);
+  var st = document.createElement("style");
+  st.textContent =
+    ".tq{margin-top:9px;border-top:1px solid #d6e4ec;padding-top:6px}" +
+    ".tqh{font-weight:600;color:#17493a;margin:2px 0 5px}" +
+    ".tqka{font-family:'Noto Naskh Arabic','Amiri',serif;direction:rtl;unicode-bidi:isolate}" +
+    ".tqsegs{display:flex;direction:rtl;gap:6px;flex-wrap:wrap;margin-bottom:6px}" +
+    ".tqs{display:flex;flex-direction:column;align-items:center;border-radius:8px;padding:2px 9px 5px;border:1px solid #9fcfb4;background:#f2faf5;max-width:170px}" +
+    ".tqs.pre{border-color:#9cc3dd;background:#f1f7fb}.tqs.suf{border-color:#e6b9a2;background:#fdf5f0}" +
+    ".tqst{font-family:'Scheherazade New','Amiri',serif;font-size:25px;line-height:1.55;color:#1d6b45}" +
+    ".tqs.pre .tqst{color:#1f6fa0}.tqs.suf .tqst{color:#b0522f}" +
+    ".tqsl{font-size:12px;color:#456;text-align:center;font-family:'Noto Naskh Arabic','Amiri',serif;line-height:1.35}" +
+    ".tqsl.bn{direction:ltr;font-family:'Noto Sans Bengali',sans-serif;font-size:11px}" +
+    ".tqr{display:flex;gap:10px;align-items:baseline;margin-top:2px;flex-wrap:wrap}" +
+    ".tqk{min-width:150px;color:#567;font-size:13px}" +
+    ".tqa{font-family:'Scheherazade New','Amiri',serif;font-size:19px;direction:rtl;unicode-bidi:isolate;color:#111}" +
+    ".tqocc .bn{font-size:14px}" +
+    ".tqonly{margin-top:4px;color:#8a5a00;background:#fff4d6;border-radius:6px;padding:3px 8px;display:inline-block}" +
+    ".tqg{margin-top:3px}.tqg summary{cursor:pointer;padding:2px 0}" +
+    ".tqc{font-family:'Noto Sans Bengali',sans-serif;font-size:13px;color:#2f7fb0;font-weight:600}.tqm{color:#567;font-size:13px!important}" +
+    ".tql{display:flex;flex-direction:column;gap:1px;margin:2px 0 6px 10px}" +
+    ".tqi{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:1px 8px;border-radius:6px;cursor:pointer;color:#234;text-decoration:none}" +
+    ".tqi:hover{background:#eef5fa}.tqi.cur{background:#fff4d6}" +
+    ".tqw{font-family:var(--quran-font),serif;font-size:21px;direction:rtl;line-height:1.7;flex:0 0 auto}" +
+    ".tqref{font-family:'Noto Sans Bengali',sans-serif;font-size:12.5px;color:#567;text-align:right}" +
+    ".tqmore{margin:4px 0;align-self:flex-start;font-family:'Noto Sans Bengali',sans-serif;font-size:13px}";
+  document.head.appendChild(st);
+  var bar = document.querySelector(".bar"), row = document.createElement("div");
+  row.innerHTML = "<label><input type='checkbox' id='imdTqBox'> Word tahqiq when a word is tapped (শব্দ বিশ্লেষণ)</label>";
+  bar.insertBefore(row, bar.children[1] || null);
+  $("imdTqBox").checked = tqOn;
+  $("imdTqBox").onchange = function(){ tqOn = this.checked; store("imdTq", tqOn ? "1" : "0"); render(); };
 })();
 </script>
 <script>
