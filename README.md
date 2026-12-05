@@ -12,14 +12,20 @@ Open `index.html` in a browser. Nothing needs to be installed.
 - Surah headings with ayat and ruku counts, ruku marks, sajdah marks, waqf signs.
 - Juz start (heavier, larger first line) and the quarter, half and three-quarter marks of each juz in the margin.
 - Mutashabihat (repeated phrases) in colour, with cross-references in the margin.
-- Tap a word for its meaning, or an ayah circle for the translation of the ayah (English: Saheeh International; Bangla: Muhiuddin Khan).
-- Word tahqiq (শব্দ বিশ্লেষণ), shown when a word is tapped, with Arabic and Bangla grammar terms:
+- Tap a word: its Bangla meaning, and below it the Bangla meaning of the ayah (a long ayah shows its first lines; tap for all).
+  Tabs under them, for those who want more: শব্দে শব্দে (the ayah word by word), তাহকীক, কুরআনে ব্যবহার and English
+  (Saheeh International, with footnotes). Each tap starts with the tabs closed. An ayah circle shows the ayah's meaning.
+  Bangla: Muhiuddin Khan. With বাংলা switched off in Settings, English is shown first.
+- Word tahqiq (শব্দ বিশ্লেষণ), in the তাহকীক and কুরআনে ব্যবহার tabs, with Arabic and Bangla grammar terms:
   - the parts of the word (prefixes, stem, suffixes), its root, lemma, kind, sigha, bab and definiteness;
   - its i'rab (الإعراب) as Arabic sentences, part by part, e.g. «فعل ماض مبني على السكون» / «نا: ضمير متصل مبني على السكون في محل رفع فاعل»;
   - every place the same root is used in the Quran, grouped by form, with surah:ayah and the page and line of this print.
     Tapping a place opens that page and shows that word, and the back button returns.
   It can be switched off in Settings.
 - Font: Al Qalam Quran Majeed 4. Another font can be chosen or uploaded from the toolbar.
+
+On a phone (or any narrow or low screen): one page at a time, a compact top bar, the popup as a sheet at the bottom
+of the screen, and swiping to turn pages (swipe right for the next page, as in a mushaf).
 
 Page numbers: the box in the toolbar counts from 1; the number printed in the page header is one higher, as in the print.
 

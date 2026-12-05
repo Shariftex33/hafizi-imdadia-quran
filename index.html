@@ -73,10 +73,12 @@ label{font-size:14px;display:inline-flex;align-items:center;gap:4px}
 .surahline::before{right:.7em}
 .surahline::after{left:.7em}
 .w{position:relative;display:inline-block;cursor:pointer;border-radius:2px;flex:0 0 auto;transition:background .15s}
-.w.on{background:#f6e3a4}
-.w.sel,.w.sel.on{background:#bfe0f5;box-shadow:0 0 0 1.5px #2f7fb0;border-radius:4px}   /* the tapped word, inside its (yellow) ayah */
+.w.on{background:transparent}
+.ayhl{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
+.ayhl>div{position:absolute;background:rgba(56,161,105,.2);border-radius:6px}   /* the selected ayah (see paintAyah) */
+.w.sel,.w.sel.on{background:#bfe0f5;box-shadow:0 0 0 1.5px #2f7fb0;border-radius:4px}   /* the tapped word, inside its (green) ayah */
 .sheet,.sheet *{-webkit-user-select:none;user-select:none;caret-color:transparent;-webkit-tap-highlight-color:transparent}
-.sheet .pop,.sheet .pop *{-webkit-user-select:text;user-select:text}   /* translations can still be selected and copied */
+.pop,.pop *{-webkit-user-select:text;user-select:text}   /* translations can still be selected and copied */
 .m{display:inline-flex;align-items:center;justify-content:center;width:1.7em;height:1.7em;border:1.1px solid #1a1a1a;border-radius:50%;
   font-size:.5em;font-weight:600;cursor:pointer;font-family:"Noto Serif Bengali","Noto Sans Bengali","Scheherazade New",serif;color:#111;background:#fff;line-height:1;flex:0 0 auto}
 .m.m3{font-size:.44em;width:1.93em;height:1.93em;letter-spacing:-.04em}
@@ -97,6 +99,23 @@ label{font-size:14px;display:inline-flex;align-items:center;gap:4px}
 .pop .ar{direction:rtl;font-family:var(--quran-font),serif;font-size:22px;color:#111;line-height:1.9}
 .pop .bn{font-family:"Noto Sans Bengali",sans-serif}
 .pop .none{color:#889;font-style:italic}
+.pop .phead{font-size:13px;color:#567;font-family:'Noto Sans Bengali',sans-serif;margin-right:30px}
+.pop .pword{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:2px 0 6px}
+.pop .pwa{font-family:var(--quran-font),serif;font-size:30px;line-height:1.6;color:#1a4f7a;direction:rtl}
+.pop .pwm{font-size:19px;font-weight:600;color:#123}
+.pop .ptr{font-size:15.5px;line-height:1.6;color:#223;border-top:1px solid #e3ebf0;padding-top:6px}
+.pop .ptr.clamp{display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.pop .pmore{background:none;border:0;padding:2px 0;color:#2f7fb0;font-size:13.5px;cursor:pointer;font-family:'Noto Sans Bengali',sans-serif}
+.pop .ptabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px solid #d6e4ec}
+.pop .ptab{border:1px solid #b9d3e4;background:#f3f8fb;color:#235;border-radius:16px;padding:4px 12px;font-size:13.5px;cursor:pointer;font-family:'Noto Sans Bengali',sans-serif}
+.pop .ptab.on{background:#2f7fb0;border-color:#2f7fb0;color:#fff}
+.pop .ppanel{margin-top:6px}
+.pop .ppanel>.tq:first-child{border-top:0;margin-top:0;padding-top:0}
+.pop .wbwg{display:flex;direction:rtl;flex-wrap:wrap;gap:6px}
+.pop .wbwc{display:flex;flex-direction:column;align-items:center;padding:2px 8px 4px;border:1px solid #e3ebf0;border-radius:8px;cursor:pointer;max-width:150px}
+.pop .wbwc:hover{background:#eef5fa}.pop .wbwc.cur{background:#bfe0f5;border-color:#2f7fb0}
+.pop .wbwa{font-family:var(--quran-font),serif;font-size:22px;line-height:1.7}
+.pop .wbwm{font-size:12.5px;color:#345;text-align:center;direction:ltr}
 .fn{font-size:12.5px;color:#567;margin-top:4px;border-left:3px solid #bcdbea;padding-left:8px}
 /* ---------- Tahfiz mode (modelled on Tahfizul Quran: mutashabihat, cross-references, surah header) ---------- */
 .surahinfo{display:flex;align-items:center;justify-content:space-between;white-space:nowrap;padding:0 4cqw;font-family:"Noto Serif Bengali","Noto Sans Bengali",serif;font-size:.42em;font-weight:600;color:#1a3f7a}
@@ -276,7 +295,7 @@ body.imdnomt .mtm,body.imdnomt .mn{display:none}
     <button id="nx" aria-label="Next page">‹</button>
     <input type="number" id="pg" min="1" value="1"><span id="ptot">/ …</span>
     <button id="pv" aria-label="Previous page">›</button>
-    <button id="bk" hidden style="background:#8a5a00">↩ ফিরে যান</button>
+    <button id="bk" hidden style="background:#8a5a00">↩<span class="lbl"> ফিরে যান</span></button>
   </div>
   <div><select id="ss"></select><select id="js"></select></div>
   <div>
@@ -1196,23 +1215,66 @@ function ensureFN(lang){ if (lang === "bn") return;
   if (fnLoaded[lang]) return; fnLoaded[lang] = true;
   var sc = document.createElement("script"); sc.src = "data/fn_" + lang + ".js"; sc.onload = render; document.head.appendChild(sc);
 }
+/* The popup: the word's meaning and the ayah's meaning first (main language: বাংলা, or English when বাংলা is off),
+   then tabs for the rest. Every tap on the page starts with all tabs closed; a tab stays open only while the reader
+   moves from word to word inside the popup (word by word list, the same root elsewhere). */
+var popTab = "", ayFull = false;
+try { localStorage.removeItem("imdTab"); } catch(e){}
+function mainBn(){ return $("cbn").checked || !$("cen").checked; }
+function popTabs(){
+  var t = [["wbw", "শব্দে শব্দে"]];
+  if (lastP && typeof tqOn !== "undefined" && tqOn) t.push(["tq", "তাহকীক"], ["occ", "কুরআনে ব্যবহার"]);
+  if (mainBn() && $("cen").checked) t.push(["en", "English"]);
+  return t;
+}
+function wbwPanel(key){
+  var useBn = mainBn();
+  return "<div class='wbwg'>" + (AYW[key] || []).map(function(t){
+    var k = key + ":" + t.p, m = useBn ? (WTR.bn[k] && WTR.bn[k][0]) : (WTR.en[k] && WTR.en[k][0]);
+    return "<span class='wbwc" + (t.p === lastP ? " cur" : "") + "' data-go='" + k + "'><span class='wbwa'>" + esc(clean(t.x)) + "</span>" +
+           "<span class='wbwm" + (useBn ? " bn" : "") + "'>" + esc(m || "–") + "</span></span>";
+  }).join("") + "</div>";
+}
+function enPanel(key, wk){
+  var h = "";
+  if (wk) { var m = WTR.en[wk]; h += "<div class='pword'><b>" + esc(m && m[0] || "–") + "</b>" + (m && m[1] ? " · <i>" + esc(m[1]) + "</i>" : "") + "</div>"; }
+  ensureFN("en");
+  return h + "<div class='ptr'>" + esc(TR.en[key] || "") + "</div>" + fnBlock("en", key);
+}
 function render(){
   if (lastA === null) return;
-  var key = lastS + ":" + lastA, h = "<b>" + SN[lastS - 1] + " (" + lastS + ") · Ayah " + lastA + "</b>";
-  h += "<div class='ar'>" + (AYW[key] || []).map(function(w){ return clean(w.x); }).join(" ") + "</div>";
-  var en = $("cen").checked, bn2 = $("cbn").checked;
-  if (lastP) {
-    var wk = key + ":" + lastP, m = WTR.en[wk];
-    h += "<div style='margin-top:6px'><b>Word " + lastP + "</b> (" + wk + ")" + (m && m[1] ? " · <i>" + esc(m[1]) + "</i>" : "") + "</div>";
-    if (en) h += line("Meaning – English", "", m && m[0]);
-    if (bn2) h += line("অর্থ – বাংলা", "bn", WTR.bn[wk] && WTR.bn[wk][0]);
-    if (typeof tqCard === "function") h += tqCard(wk);                // word tahqiq (grammar), see the Tahqiq script
+  var key = lastS + ":" + lastA, wk = lastP ? key + ":" + lastP : null, useBn = mainBn();
+  var h = "<div class='phead'>" + (useBn ? BN_SURAH[lastS - 1] + " " + bn(key) : SN[lastS - 1] + " " + key) + "</div>";
+  if (wk) {
+    var tok = (AYW[key] || [])[lastP - 1], m = useBn ? (WTR.bn[wk] && WTR.bn[wk][0]) : (WTR.en[wk] && WTR.en[wk][0]);
+    h += "<div class='pword'><span class='pwa'>" + esc(tok ? clean(tok.x) : "") + "</span><span class='pwm" + (useBn ? " bn" : "") + "'>" + esc(m || "–") + "</span></div>";
   }
-  if (en) { h += line("Ayah – English", "", TR.en[key]) + fnBlock("en", key); ensureFN("en"); } if (bn2) h += line("আয়াত – বাংলা", "bn", TR.bn[key]);
-  if (lastP && typeof tqOcc === "function") h += tqOcc(key + ":" + lastP);   // the same root elsewhere in the Quran
+  var tr = useBn ? TR.bn[key] : TR.en[key];
+  h += "<div class='ptr" + (useBn ? " bn" : "") + (ayFull ? "" : " clamp") + "' id='ptr'>" + esc(tr || "") + "</div><button class='pmore' id='pmore' hidden></button>";
+  if (!useBn) { h += fnBlock("en", key); ensureFN("en"); }
+  var tabs = popTabs(), open = tabs.some(function(t){ return t[0] === popTab; }) ? popTab : "";
+  h += "<div class='ptabs'>" + tabs.map(function(t){ return "<button class='ptab" + (t[0] === open ? " on" : "") + "' data-tab='" + t[0] + "'>" + t[1] + "</button>"; }).join("") + "</div>";
+  if (open) {
+    h += "<div class='ppanel'>";
+    if (open === "wbw") h += wbwPanel(key);
+    else if (open === "tq") h += tqCard(wk);
+    else if (open === "occ") h += tqOcc(wk);
+    else if (open === "en") h += enPanel(key, wk);
+    h += "</div>";
+  }
+  var keepScroll = pop.hidden ? 0 : pop.scrollTop;
   pop.innerHTML = "<button class='x' id='px' aria-label='Close'>×</button>" + h;
-  pop.hidden = false; place();
+  pop.hidden = false; place(); pop.scrollTop = keepScroll;
+  var p = $("ptr"), b = $("pmore");                    // "আরো পড়ুন" only when the meaning is longer than its first lines
+  if (p && b && (ayFull || p.scrollHeight > p.clientHeight + 2)) { b.hidden = false; b.textContent = ayFull ? (useBn ? "কম দেখুন ▴" : "Less ▴") : (useBn ? "পুরোটা পড়ুন ▾" : "Read all ▾"); }
 }
+pop.addEventListener("click", function(e){
+  var t = e.target.closest(".ptab");
+  if (t) { e.stopPropagation(); popTab = t.classList.contains("on") ? "" : t.dataset.tab; render(); return; }
+  if (e.target.closest("#pmore") || e.target.closest("#ptr.clamp")) { e.stopPropagation(); ayFull = !ayFull; render(); return; }
+  var c = e.target.closest(".wbwc");
+  if (c) { e.stopPropagation(); if (typeof tqGo === "function") tqGo(c.dataset.go); }
+});
 function place(){
   if (!lastEl) return;
   var row = lastEl.closest(".line"); if (!row) return;
@@ -1224,7 +1286,35 @@ function place(){
 function closePop(){
   pop.hidden = true; lastA = null; lastEl = null;
   document.querySelectorAll(".on,.sel").forEach(function(e){ e.classList.remove("on", "sel"); });
+  paintAyah();
 }
+/* The selected ayah: one unbroken band per line, from its first to its last word (the gaps between words
+   vary with justification, so a background on each word would leave holes). Drawn behind the text. */
+function paintAyah(){
+  document.querySelectorAll(".ayhl").forEach(function(e){ e.remove(); });
+  var bySheet = [];
+  document.querySelectorAll(".line").forEach(function(row){
+    var on = row.querySelectorAll(".on"); if (!on.length) return;
+    var sh = row.closest(".sheet"); if (!sh) return;
+    var it = bySheet.filter(function(x){ return x.sh === sh; })[0];
+    if (!it) { it = { sh:sh, rows:[] }; bySheet.push(it); }
+    it.rows.push([row, on]);
+  });
+  bySheet.forEach(function(x){
+    var c = document.createElement("div"); c.className = "ayhl";
+    x.sh.insertBefore(c, x.sh.firstChild);
+    var o = c.getBoundingClientRect();
+    x.rows.forEach(function(p){
+      var rr = p[0].getBoundingClientRect(), l = Infinity, r = -Infinity;
+      p[1].forEach(function(e){ var b = e.getBoundingClientRect(); if (b.width) { l = Math.min(l, b.left); r = Math.max(r, b.right); } });
+      if (r < l) return;
+      var band = document.createElement("div"), pad = Math.max(2, rr.height * 0.06);
+      band.style.cssText = "left:" + (l - o.left - 3) + "px;width:" + (r - l + 6) + "px;top:" + (rr.top - o.top + pad) + "px;height:" + (rr.height - 2 * pad) + "px";
+      c.appendChild(band);
+    });
+  });
+}
+window.addEventListener("resize", function(){ if (lastA !== null) setTimeout(paintAyah, 60); });
 function select(el){
   document.querySelectorAll(".on,.sel").forEach(function(e){ e.classList.remove("on", "sel"); });
   if (el.classList.contains("w")) el.classList.add("sel");
@@ -1232,7 +1322,9 @@ function select(el){
   document.querySelectorAll('[data-s="' + s + '"][data-a="' + a + '"]').forEach(function(e){
     e.classList.add("on"); if (hide && e.classList.contains("w")) e.classList.add("rev");
   });
+  if (+s !== lastS || +a !== lastA) ayFull = false;
   lastS = +s; lastA = +a; lastP = el.dataset.p ? +el.dataset.p : null; lastEl = el; render();
+  paintAyah();
 }
 
 /* =====================================================================
@@ -1281,7 +1373,7 @@ $("bk").onclick = function(){
 /* =====================================================================
    Wiring
    ===================================================================== */
-root.addEventListener("click", function(e){ var t = e.target.closest("[data-a]"); if (t) select(t); });
+root.addEventListener("click", function(e){ var t = e.target.closest("[data-a]"); if (t) { popTab = ""; select(t); } });
 document.addEventListener("click", function(e){
   if (e.target.id === "px") return closePop();
   if (!pop.hidden && !e.target.closest("#pop") && !e.target.closest("[data-a]")) closePop();
@@ -1688,7 +1780,7 @@ body.imdchk{padding-left:calc(44vw + 8px)}
     top.appendChild(nav); top.appendChild(sel);
     top.appendChild(mk("span", "", "")).className = "sp";
     var zb = top.appendChild(mk("button", "imdZoom", "", "Switch between whole page and large page"));
-    var sb = top.appendChild(mk("button", "imdSet", "⚙ Settings", "Font, display and translation options"));
+    var sb = top.appendChild(mk("button", "imdSet", "⚙<span class='lbl'> Settings</span>", "Font, display and translation options"));
     document.body.insertBefore(top, document.body.firstChild);
     bar.insertBefore(mk("h3", "", "Settings"), bar.firstChild);
     bar.appendChild($("fstat"));
@@ -1903,7 +1995,8 @@ function tqItems(l, from, cur){
 }
 function tqTimes(n){ return n === 1 ? "مرة واحدة" : ar(n) + " " + (n >= 3 && n <= 10 ? "مرات" : "مرة"); }
 function tqOcc(wk){
-  if (!tqOn || tqState !== 2) return "";
+  if (!tqOn) return "";
+  if (tqState !== 2) { tqLoad(); return "<span class='none'>" + (tqState === 3 ? "data/morph.js could not be loaded" : "লোড হচ্ছে…") + "</span>"; }
   var w = TQ.byKey[wk]; if (!w || w.l < 0) return "";
   var lems = w.r >= 0 ? TQ.rootLems[w.r].slice() : [w.l], total = 0;
   lems.forEach(function(l){ total += TQ.byLem[l].length; });
@@ -1975,7 +2068,7 @@ function tqGo(key){                                  // open the page of that wo
     ".tqmore{margin:4px 0;align-self:flex-start;font-family:'Noto Sans Bengali',sans-serif;font-size:13px}";
   document.head.appendChild(st);
   var bar = document.querySelector(".bar"), row = document.createElement("div");
-  row.innerHTML = "<label><input type='checkbox' id='imdTqBox'> Word tahqiq when a word is tapped (শব্দ বিশ্লেষণ)</label>";
+  row.innerHTML = "<label><input type='checkbox' id='imdTqBox'> Tahqiq tabs in the popup (তাহকীক ও কুরআনে ব্যবহার)</label>";
   bar.insertBefore(row, bar.children[1] || null);
   $("imdTqBox").checked = tqOn;
   $("imdTqBox").onchange = function(){ tqOn = this.checked; store("imdTq", tqOn ? "1" : "0"); render(); };
@@ -1995,7 +2088,7 @@ function tqGo(key){                                  // open the page of that wo
   var optSpread = load("imdSpreadOn") !== "0", optAnim = load("imdAnim") !== "0";
   var snap = null, busy = false, animating = false;
 
-  function active(){ return optSpread && !document.body.classList.contains("imdchk"); }
+  function active(){ return optSpread && !document.body.classList.contains("imdchk") && !(typeof isMobile === "function" && isMobile()); }   // phones: one page
   function dropSnap(){ if (snap) { snap.remove(); snap = null; } }
   function takeSnap(pageNo){
     dropSnap();
@@ -2098,6 +2191,73 @@ function tqGo(key){                                  // open the page of that wo
   $("imdView").onchange = function(){ optSpread = this.value === "1"; store("imdSpreadOn", optSpread ? "1" : "0"); refresh(); };
   $("imdAnimBox").onchange = function(){ optAnim = this.checked; store("imdAnim", optAnim ? "1" : "0"); };
   try { if (new URLSearchParams(location.search).get("view") === "2") optSpread = true; } catch(e){}
+})();
+</script>
+<script>
+/* ===== Phones and narrow screens =====
+   One page (the two-page view is kept for wide screens), a compact top bar, the popup as a sheet at the
+   bottom of the screen, and swiping to turn pages (to the right: next page, as in a mushaf). */
+function isMobile(){ return window.innerWidth <= 760 || window.innerHeight <= 500 || (window.innerWidth < window.innerHeight && window.innerWidth < 900); }
+(function(){
+  var sheetHome = pop.parentNode, mob = null;
+  function apply(){
+    var m = isMobile();
+    if (m === mob) return;
+    var first = mob === null; mob = m;
+    document.body.classList.toggle("imdmob", m);
+    if (m) document.body.appendChild(pop); else sheetHome.appendChild(pop);       // fixed to the screen only outside the page
+    if (!first && !onCover) { var cp = curPage; anchorTok = null; loadPage(cp); relayout(); if (curPage !== cp) loadPage(cp); }
+  }
+  apply();
+  window.addEventListener("resize", apply);
+
+  /* the sheet must not hide the tapped word: make room below the page and scroll the word above the sheet */
+  var _place = place, _close = closePop;
+  place = function(){
+    if (!mob) { _place(); return; }
+    if (!lastEl) return;
+    var ph = pop.offsetHeight;
+    document.body.style.paddingBottom = ph + "px";
+    var r = lastEl.getBoundingClientRect(), limit = window.innerHeight - ph - 18;
+    if (r.bottom > limit) window.scrollBy({ top:r.bottom - limit, behavior:"smooth" });
+  };
+  closePop = function(){ _close(); if (mob) document.body.style.paddingBottom = ""; };
+
+  /* swipe */
+  var sx = 0, sy = 0, st = 0, on = false, area = $("imdSpread") || book;
+  area.addEventListener("touchstart", function(e){
+    if (e.touches.length !== 1) { on = false; return; }
+    on = true; sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now();
+  }, { passive:true });
+  area.addEventListener("touchend", function(e){
+    if (!on) return; on = false;
+    var t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < 1.8 * Math.abs(dy) || Date.now() - st > 700) return;
+    if (dx > 0) nextPage(); else prevPage();
+  }, { passive:true });
+
+  var css = document.createElement("style");
+  css.textContent =
+    "body.imdmob.imdonly{padding:0 4px 4px}" +
+    "body.imdmob .imdnav{display:none}" +
+    "@media (orientation:landscape){body.imdmob.imdonly{--page-w:min(100%, 640px)}}" +     /* phone on its side: a wide page, scrolled */
+    "body.imdmob #imdTop{margin:0 -4px 6px;gap:5px;padding:0 5px;justify-content:space-between}" +
+    "body.imdmob #imdTop .sp,body.imdmob #imdTop .ttl,body.imdmob #ptot,body.imdmob #imdZoom,body.imdmob #imdTop .lbl{display:none}" +
+    "body.imdmob #imdTop>div{gap:4px;min-width:0}" +
+    "body.imdmob #imdTop>div:nth-of-type(2){flex:1 1 auto}" +
+    "body.imdmob #imdTop button{padding:6px 10px;font-size:16px}" +
+    "body.imdmob #imdTop input[type=number]{width:48px;padding:5px 2px}" +
+    "body.imdmob #imdTop select{flex:1 1 0;min-width:0;max-width:none;font-size:13.5px;padding:5px 2px}" +
+    "body.imdmob .bar{left:6px;right:6px;width:auto;top:52px;max-height:calc(100dvh - 62px)}" +
+    "body.imdmob .bar label:has(#imdView),body.imdmob .bar label:has(#imdAnimBox){display:none}" +
+    "body.imdmob .pop{position:fixed;left:0;right:0;top:auto!important;bottom:0!important;max-height:62dvh;z-index:90;" +
+      "border:0;border-top:1px solid #9cc3dd;border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.22);" +
+      "padding:16px 16px calc(14px + env(safe-area-inset-bottom));font-size:16px;overscroll-behavior:contain}" +
+    "body.imdmob .pop::before{content:'';display:block;width:42px;height:4px;border-radius:2px;background:#c8d5de;margin:-8px auto 8px}" +
+    "body.imdmob .pop .pwa{font-size:32px}body.imdmob .pop .pwm{font-size:20px}body.imdmob .pop .ptr{font-size:16.5px}" +
+    "body.imdmob .pop .ptab{padding:6px 14px;font-size:14.5px}" +
+    "body.imdmob .pop .x{width:30px;height:30px;line-height:30px}";
+  document.head.appendChild(css);
 })();
 </script>
 </body>
