@@ -74,6 +74,9 @@ label{font-size:14px;display:inline-flex;align-items:center;gap:4px}
 .surahline::after{left:.7em}
 .w{position:relative;display:inline-block;cursor:pointer;border-radius:2px;flex:0 0 auto;transition:background .15s}
 .w.on{background:#f6e3a4}
+.w.sel,.w.sel.on{background:#bfe0f5;box-shadow:0 0 0 1.5px #2f7fb0;border-radius:4px}   /* the tapped word, inside its (yellow) ayah */
+.sheet,.sheet *{-webkit-user-select:none;user-select:none;caret-color:transparent;-webkit-tap-highlight-color:transparent}
+.sheet .pop,.sheet .pop *{-webkit-user-select:text;user-select:text}   /* translations can still be selected and copied */
 .m{display:inline-flex;align-items:center;justify-content:center;width:1.7em;height:1.7em;border:1.1px solid #1a1a1a;border-radius:50%;
   font-size:.5em;font-weight:600;cursor:pointer;font-family:"Noto Serif Bengali","Noto Sans Bengali","Scheherazade New",serif;color:#111;background:#fff;line-height:1;flex:0 0 auto}
 .m.m3{font-size:.44em;width:1.93em;height:1.93em;letter-spacing:-.04em}
@@ -1220,10 +1223,11 @@ function place(){
 }
 function closePop(){
   pop.hidden = true; lastA = null; lastEl = null;
-  document.querySelectorAll(".on").forEach(function(e){ e.classList.remove("on"); });
+  document.querySelectorAll(".on,.sel").forEach(function(e){ e.classList.remove("on", "sel"); });
 }
 function select(el){
-  document.querySelectorAll(".on").forEach(function(e){ e.classList.remove("on"); });
+  document.querySelectorAll(".on,.sel").forEach(function(e){ e.classList.remove("on", "sel"); });
+  if (el.classList.contains("w")) el.classList.add("sel");
   var s = el.dataset.s, a = el.dataset.a;
   document.querySelectorAll('[data-s="' + s + '"][data-a="' + a + '"]').forEach(function(e){
     e.classList.add("on"); if (hide && e.classList.contains("w")) e.classList.add("rev");
@@ -1794,6 +1798,25 @@ function tqLoad(){
   sc.onload = function(){ try { tqIndex(); tqState = 2; } catch(e){ tqState = 3; } render(); };
   sc.onerror = function(){ tqState = 3; render(); };
   document.head.appendChild(sc);
+  var si = document.createElement("script"); si.src = "data/irab.js";            // i'rab sentences (MASAQ)
+  si.onload = function(){ irabState = 2; render(); };
+  si.onerror = function(){ irabState = 3; render(); };
+  irabState = 1; document.head.appendChild(si);
+}
+var irabState = 0;
+function irabText(wk){                               // the i'rab of a word: lines of Arabic, or null
+  if (irabState !== 2 || typeof IRAB === "undefined") return null;
+  var q = wk.split(":"), ay = IRAB.A[q[0] - 1] && IRAB.A[q[0] - 1][q[1] - 1], c = ay && ay.split(" ")[q[2] - 1];
+  return c ? IRAB.T[parseInt(c, 36)].split("\n") : null;
+}
+function irabRow(wk){
+  var lines = irabText(wk);
+  if (!lines) return irabState === 1 ? "<div class='tqr'><span class='tqk'><span class='tqka'>الإعراب</span> · <span class='bn'>ই'রাব</span></span><span class='none'>লোড হচ্ছে…</span></div>" : "";
+  return "<div class='tqr tqir'><span class='tqk'><span class='tqka'>الإعراب</span> · <span class='bn'>ই'রাব</span></span><div class='tqirv'>" +
+         lines.map(function(l){
+           var i = l.indexOf(": ");
+           return "<div>" + (i > 0 ? "<b class='tqirl'>" + esc(l.slice(0, i)) + ":</b> " + esc(l.slice(i + 2)) : esc(l)) + "</div>";
+         }).join("") + "</div></div>";
 }
 function tqIndex(){
   TQ = { byKey:{}, byLem:[], rootLems:[] };
@@ -1846,8 +1869,9 @@ function tqCard(wk){
   h += tqRow("النوع", "প্রকার", kind[0], kind[1]);
   if (f.pgn) { var sg = tqSigha(f.pgn); h += tqRow("الصيغة", "সীগাহ", sg[0], sg[1]); }
   if (f.vf && TQ_VF[f.vf]) h += tqRow("الباب", "বাব", TQ_VF[f.vf][0], TQ_VF[f.vf][1]);
-  var ir = f.pos === "V" ? TQ_MOOD[f.mood] : TQ_CASE[f.kase];
-  if (ir) h += tqRow("الإعراب", "ই'রাব", ir[0], ir[1]);
+  var irr = irabRow(wk), ir = f.pos === "V" ? TQ_MOOD[f.mood] : TQ_CASE[f.kase];
+  if (irr) h += irr;
+  else if (ir && irabState === 3) h += tqRow("الإعراب", "ই'রাব", ir[0], ir[1]);      // irab.js missing: the case only
   if (f.pos === "N") {
     if (f.tags.indexOf("INDEF") >= 0) defi = ["نكرة", "নাকিরা (অনির্দিষ্ট)"];
     else if (w.g.some(function(s){ return tqF(s[1]).tags.indexOf("DET") >= 0; })) defi = ["معرفة", "মা'রিফা (নির্দিষ্ট)"];
@@ -1938,6 +1962,8 @@ function tqGo(key){                                  // open the page of that wo
     ".tqk{min-width:150px;color:#567;font-size:13px}" +
     ".tqa{font-family:'Scheherazade New','Amiri',serif;font-size:19px;direction:rtl;unicode-bidi:isolate;color:#111}" +
     ".tqocc .bn{font-size:14px}" +
+    ".tqir{align-items:flex-start}.tqirv{flex:1 1 220px;direction:rtl;text-align:right;font-family:'Noto Naskh Arabic','Amiri',serif;font-size:15.5px;line-height:1.75;color:#111}" +
+    ".tqirl{font-family:var(--quran-font),'Scheherazade New',serif;font-size:18px;font-weight:normal;color:#1d6b45}" +
     ".tqonly{margin-top:4px;color:#8a5a00;background:#fff4d6;border-radius:6px;padding:3px 8px;display:inline-block}" +
     ".tqg{margin-top:3px}.tqg summary{cursor:pointer;padding:2px 0}" +
     ".tqc{font-family:'Noto Sans Bengali',sans-serif;font-size:13px;color:#2f7fb0;font-weight:600}.tqm{color:#567;font-size:13px!important}" +

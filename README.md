@@ -14,7 +14,8 @@ Open `index.html` in a browser. Nothing needs to be installed.
 - Mutashabihat (repeated phrases) in colour, with cross-references in the margin.
 - Tap a word for its meaning, or an ayah circle for the translation of the ayah (English: Saheeh International; Bangla: Muhiuddin Khan).
 - Word tahqiq (শব্দ বিশ্লেষণ), shown when a word is tapped, with Arabic and Bangla grammar terms:
-  - the parts of the word (prefixes, stem, suffixes), its root, lemma, kind, sigha, bab, i'rab and definiteness;
+  - the parts of the word (prefixes, stem, suffixes), its root, lemma, kind, sigha, bab and definiteness;
+  - its i'rab (الإعراب) as Arabic sentences, part by part, e.g. «فعل ماض مبني على السكون» / «نا: ضمير متصل مبني على السكون في محل رفع فاعل»;
   - every place the same root is used in the Quran, grouped by form, with surah:ayah and the page and line of this print.
     Tapping a place opens that page and shows that word, and the back button returns.
   It can be switched off in Settings.
@@ -34,6 +35,7 @@ Page numbers: the box in the toolbar counts from 1; the number printed in the pa
 | `data/hafizi_imdadia_structure_final.csv` | the final structure: one row per printed line with its first word, last word and all words |
 | `data/hafizi_imdadia_structure_final.js` | the same final structure for programs |
 | `data/tr_*.js`, `data/wbw_*.js`, `data/fn_*.js` | translations, word meanings, footnotes |
+| `data/irab.js` | the i'rab of every word as Arabic sentences (loaded the first time a word is tapped) |
 | `data/morph.js` | word tahqiq: parts, root, lemma and grammar of every word (loaded the first time a word is tapped) |
 | `fonts/` | fonts used by the app |
 | `tools/` | the scripts that read the line structure from the scan and build the app (kept for reference; they expect the original working folder) |
@@ -56,4 +58,9 @@ found in the scan; where the print leaves a lone "و" at the end of a line, the 
 - Word tahqiq: Quranic Arabic Corpus Morphology v0.4 (corpus.quran.com, University of Leeds, GNU GPL), in the corrected
   version of github.com/mustafa0x/quran-morphology. `tools/make_morph.py` builds `data/morph.js` from its
   `quran-morphology.txt`; where the corpus writes بَعْدَمَا as one word (2:181, 8:6, 13:37) it is split as in this text.
+- I'rab: MASAQ – Morphologically-Analyzed and Syntactically-Annotated Quran dataset (Sawalha et al.,
+  data.mendeley.com/datasets/9yvrzxktmr, CC BY 4.0). `tools/make_irab.py` turns its roles, case and case markers into
+  Arabic i'rab sentences in `data/irab.js` (changed from the original: only the wording is generated). The words of the
+  22 ayahs where MASAQ divides words differently are matched by their letters. 76 words have no i'rab in MASAQ;
+  for about 360 others MASAQ gives no role, and only the kind and case are shown.
 - Line structure: Hafezi Quran, Emdadia Library (15 lines).
